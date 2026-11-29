@@ -2,13 +2,12 @@ package clre20.coreTP.storage;
 
 import clre20.coreTP.util.Pos;
 
-import java.io.File;
+import org.bukkit.plugin.java.JavaPlugin;
+
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -22,8 +21,8 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * SQLite 存取。所有 SQL 都在唯一一條 I/O 執行緒上依序執行（不會無限開執行緒），
- * 全部使用參數化查詢。
+ * SQLite／MySQL 存取。所有 SQL 都在唯一一條 I/O 執行緒上依序執行（不會無限開執行緒），
+ * 全部使用參數化查詢。資料庫類型由 config.yml 的 storage.database 決定，換類型時啟動會自動搬移舊資料。
  */
 public final class Database {
 
@@ -33,29 +32,33 @@ public final class Database {
         t.setDaemon(true);
         return t;
     });
-    private Connection conn;
+    /** 搬移順序（被參照的表在前）。 */
+    static final List<String> TABLES = List.of("players", "homes", "warps", "back");
+    private SqlStore db;
 
     public Database(Logger log) {
         this.log = log;
     }
 
-    public void open(File file) throws Exception {
-        Class.forName("org.sqlite.JDBC");
-        conn = DriverManager.getConnection("jdbc:sqlite:" + file.getAbsolutePath());
-        try (Statement st = conn.createStatement()) {
-            st.execute("PRAGMA synchronous = NORMAL");
-            st.execute("CREATE TABLE IF NOT EXISTS players (uuid TEXT PRIMARY KEY, name TEXT NOT NULL, tpa_off INTEGER NOT NULL DEFAULT 0)");
-            st.execute("CREATE TABLE IF NOT EXISTS homes (uuid TEXT NOT NULL, name TEXT NOT NULL, world TEXT NOT NULL,"
-                    + " x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, yaw REAL NOT NULL, pitch REAL NOT NULL,"
-                    + " is_public INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, PRIMARY KEY (uuid, name))");
-            st.execute("CREATE INDEX IF NOT EXISTS idx_homes_public ON homes (is_public)");
-            st.execute("CREATE TABLE IF NOT EXISTS warps (name TEXT PRIMARY KEY, world TEXT NOT NULL,"
-                    + " x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, yaw REAL NOT NULL, pitch REAL NOT NULL,"
-                    + " icon TEXT NOT NULL, created INTEGER NOT NULL)");
-            st.execute("CREATE TABLE IF NOT EXISTS back (uuid TEXT NOT NULL, idx INTEGER NOT NULL, world TEXT NOT NULL,"
-                    + " x REAL NOT NULL, y REAL NOT NULL, z REAL NOT NULL, yaw REAL NOT NULL, pitch REAL NOT NULL,"
-                    + " ts INTEGER NOT NULL, death INTEGER NOT NULL, PRIMARY KEY (uuid, idx))");
-        }
+    /** 開啟（啟動時在主執行緒呼叫一次；換資料庫類型時會先升級舊資料庫再搬移資料）。 */
+    public void open(JavaPlugin plugin, SqlStore.Settings settings) throws Exception {
+        db = SqlStore.openAndMigrate(plugin, settings, TABLES, Database::schema);
+        db.sqlite("PRAGMA synchronous = NORMAL");
+    }
+
+    /** 建立與升級資料表（可重複執行）。 */
+    private static void schema(SqlStore db) throws SQLException {
+        db.execute("CREATE TABLE IF NOT EXISTS players (uuid {key} PRIMARY KEY, name {key} NOT NULL, tpa_off {int} NOT NULL DEFAULT 0)");
+        db.execute("CREATE TABLE IF NOT EXISTS homes (uuid {key} NOT NULL, name {key} NOT NULL, world {key} NOT NULL,"
+                + " x {real} NOT NULL, y {real} NOT NULL, z {real} NOT NULL, yaw {real} NOT NULL, pitch {real} NOT NULL,"
+                + " is_public {int} NOT NULL DEFAULT 0, created {int} NOT NULL, PRIMARY KEY (uuid, name))");
+        db.createIndex("idx_homes_public", "homes", "is_public", false);
+        db.execute("CREATE TABLE IF NOT EXISTS warps (name {key} PRIMARY KEY, world {key} NOT NULL,"
+                + " x {real} NOT NULL, y {real} NOT NULL, z {real} NOT NULL, yaw {real} NOT NULL, pitch {real} NOT NULL,"
+                + " icon {key} NOT NULL, created {int} NOT NULL)");
+        db.execute("CREATE TABLE IF NOT EXISTS back (uuid {key} NOT NULL, idx {int} NOT NULL, world {key} NOT NULL,"
+                + " x {real} NOT NULL, y {real} NOT NULL, z {real} NOT NULL, yaw {real} NOT NULL, pitch {real} NOT NULL,"
+                + " ts {int} NOT NULL, death {int} NOT NULL, PRIMARY KEY (uuid, idx))");
     }
 
     /** 把工作排進 I/O 執行緒。 */
@@ -86,12 +89,8 @@ public final class Database {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
-        try {
-            if (conn != null) {
-                conn.close();
-            }
-        } catch (SQLException e) {
-            log.log(Level.WARNING, "關閉資料庫時發生錯誤", e);
+        if (db != null) {
+            db.close();
         }
     }
 
@@ -100,7 +99,7 @@ public final class Database {
     public PlayerData loadPlayer(UUID uuid, String name, int maxBack) throws SQLException {
         PlayerData data = new PlayerData(uuid, name);
         String id = uuid.toString();
-        try (PreparedStatement ps = conn.prepareStatement("SELECT tpa_off FROM players WHERE uuid = ?")) {
+        try (PreparedStatement ps = db.prepare("SELECT tpa_off FROM players WHERE uuid = ?")) {
             ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -108,7 +107,7 @@ public final class Database {
                 }
             }
         }
-        try (PreparedStatement ps = conn.prepareStatement(
+        try (PreparedStatement ps = db.prepare(
                 "SELECT name, world, x, y, z, yaw, pitch, is_public, created FROM homes WHERE uuid = ? ORDER BY created")) {
             ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
@@ -121,7 +120,7 @@ public final class Database {
                 }
             }
         }
-        try (PreparedStatement ps = conn.prepareStatement(
+        try (PreparedStatement ps = db.prepare(
                 "SELECT world, x, y, z, yaw, pitch, ts, death FROM back WHERE uuid = ? ORDER BY idx LIMIT ?")) {
             ps.setString(1, id);
             ps.setInt(2, maxBack);
@@ -142,16 +141,16 @@ public final class Database {
         if (snapshots.isEmpty()) {
             return;
         }
+        Connection conn = db.connection();
         conn.setAutoCommit(false);
-        try (PreparedStatement upsert = conn.prepareStatement(
-                "INSERT INTO players (uuid, name, tpa_off) VALUES (?, ?, ?)"
-                        + " ON CONFLICT(uuid) DO UPDATE SET name = excluded.name, tpa_off = excluded.tpa_off");
-             PreparedStatement delHomes = conn.prepareStatement("DELETE FROM homes WHERE uuid = ?");
-             PreparedStatement insHome = conn.prepareStatement(
-                     "INSERT INTO homes (uuid, name, world, x, y, z, yaw, pitch, is_public, created) VALUES (?,?,?,?,?,?,?,?,?,?)");
-             PreparedStatement delBack = conn.prepareStatement("DELETE FROM back WHERE uuid = ?");
-             PreparedStatement insBack = conn.prepareStatement(
-                     "INSERT INTO back (uuid, idx, world, x, y, z, yaw, pitch, ts, death) VALUES (?,?,?,?,?,?,?,?,?,?)")) {
+        try (PreparedStatement upsert = conn.prepareStatement(db.sql(db.upsert("players",
+                List.of("uuid", "name", "tpa_off"), List.of("uuid"), List.of("name", "tpa_off"))));
+             PreparedStatement delHomes = conn.prepareStatement(db.sql("DELETE FROM homes WHERE uuid = ?"));
+             PreparedStatement insHome = conn.prepareStatement(db.sql(
+                     "INSERT INTO homes (uuid, name, world, x, y, z, yaw, pitch, is_public, created) VALUES (?,?,?,?,?,?,?,?,?,?)"));
+             PreparedStatement delBack = conn.prepareStatement(db.sql("DELETE FROM back WHERE uuid = ?"));
+             PreparedStatement insBack = conn.prepareStatement(db.sql(
+                     "INSERT INTO back (uuid, idx, world, x, y, z, yaw, pitch, ts, death) VALUES (?,?,?,?,?,?,?,?,?,?)"))) {
             for (PlayerData.Snapshot s : snapshots) {
                 String id = s.uuid().toString();
                 upsert.setString(1, id);
@@ -196,7 +195,7 @@ public final class Database {
     /** 只在玩家沒有任何歷史位置時匯入（Cback 遷移用）。回傳實際匯入筆數。 */
     public int importBack(UUID uuid, List<BackEntry> entries) throws SQLException {
         String id = uuid.toString();
-        try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM back WHERE uuid = ? LIMIT 1")) {
+        try (PreparedStatement ps = db.prepare("SELECT 1 FROM back WHERE uuid = ? LIMIT 1")) {
             ps.setString(1, id);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
@@ -204,9 +203,10 @@ public final class Database {
                 }
             }
         }
+        Connection conn = db.connection();
         conn.setAutoCommit(false);
-        try (PreparedStatement ins = conn.prepareStatement(
-                "INSERT INTO back (uuid, idx, world, x, y, z, yaw, pitch, ts, death) VALUES (?,?,?,?,?,?,?,?,?,?)")) {
+        try (PreparedStatement ins = conn.prepareStatement(db.sql(
+                "INSERT INTO back (uuid, idx, world, x, y, z, yaw, pitch, ts, death) VALUES (?,?,?,?,?,?,?,?,?,?)"))) {
             int idx = 0;
             for (BackEntry b : entries) {
                 ins.setString(1, id);
@@ -229,8 +229,8 @@ public final class Database {
 
     public List<Warp> loadWarps() throws SQLException {
         List<Warp> list = new ArrayList<>();
-        try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT name, world, x, y, z, yaw, pitch, icon, created FROM warps ORDER BY name")) {
+        try (PreparedStatement st = db.prepare("SELECT name, world, x, y, z, yaw, pitch, icon, created FROM warps ORDER BY name");
+             ResultSet rs = st.executeQuery()) {
             while (rs.next()) {
                 Pos pos = pos(rs, 2);
                 if (pos.valid()) {
@@ -242,8 +242,8 @@ public final class Database {
     }
 
     public void saveWarp(Warp w) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement(
-                "INSERT OR REPLACE INTO warps (name, world, x, y, z, yaw, pitch, icon, created) VALUES (?,?,?,?,?,?,?,?,?)")) {
+        try (PreparedStatement ps = db.prepare(db.replaceInto("warps",
+                List.of("name", "world", "x", "y", "z", "yaw", "pitch", "icon", "created")))) {
             ps.setString(1, w.name());
             bind(ps, 2, w.pos());
             ps.setString(8, w.icon());
@@ -253,7 +253,7 @@ public final class Database {
     }
 
     public void deleteWarp(String name) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("DELETE FROM warps WHERE name = ?")) {
+        try (PreparedStatement ps = db.prepare("DELETE FROM warps WHERE name = ?")) {
             ps.setString(1, name);
             ps.executeUpdate();
         }
@@ -261,9 +261,9 @@ public final class Database {
 
     public List<PublicHome> loadPublicHomes() throws SQLException {
         List<PublicHome> list = new ArrayList<>();
-        try (Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery("SELECT h.uuid, COALESCE(p.name, '?'), h.name, h.world, h.x, h.y, h.z, h.yaw, h.pitch"
-                     + " FROM homes h LEFT JOIN players p ON p.uuid = h.uuid WHERE h.is_public = 1")) {
+        try (PreparedStatement st = db.prepare("SELECT h.uuid, COALESCE(p.name, '?'), h.name, h.world, h.x, h.y, h.z, h.yaw, h.pitch"
+                + " FROM homes h LEFT JOIN players p ON p.uuid = h.uuid WHERE h.is_public = 1");
+             ResultSet rs = st.executeQuery()) {
             while (rs.next()) {
                 Pos pos = pos(rs, 4);
                 if (!pos.valid()) {
@@ -281,7 +281,7 @@ public final class Database {
 
     /** 刪除過期的歷史位置，避免資料庫無限增長。 */
     public int purgeBack(long olderThanMillis) throws SQLException {
-        try (PreparedStatement ps = conn.prepareStatement("DELETE FROM back WHERE ts < ?")) {
+        try (PreparedStatement ps = db.prepare("DELETE FROM back WHERE ts < ?")) {
             ps.setLong(1, olderThanMillis);
             return ps.executeUpdate();
         }

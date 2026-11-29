@@ -68,7 +68,11 @@ public final class CoreTP extends JavaPlugin {
             if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
                 throw new IllegalStateException("無法建立資料夾 " + getDataFolder());
             }
-            database.open(new File(getDataFolder(), "data.db"));
+            // 讀 config.yml 的 storage.database（Settings 還沒載入；第一次啟動沒有檔案時用預設 SQLite）
+            org.bukkit.configuration.file.YamlConfiguration cfg = org.bukkit.configuration.file.YamlConfiguration
+                    .loadConfiguration(new File(getDataFolder(), "config.yml"));
+            database.open(this, clre20.coreTP.storage.SqlStore.Settings.load(this,
+                    cfg.getConfigurationSection("storage.database"), "data.db", "coretp_"));
             // 遷移只在開機時處理（重載不會執行），而且要在讀取設定之前
             CbackMigrator.run(this, database);
             settings = new Settings(this);

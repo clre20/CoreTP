@@ -25,7 +25,7 @@ CoreTP 是 [Cback](https://github.com/clre20/CoreTP/releases/tag/v2.0.1) 的後�
   - 停用的世界：出發地或目的地任一方在清單內就不傳送
   - 收費：依距離、跨世界固定費用，兩者可分別開關，都關閉就是免費（需要 Vault）
 - **雙端介面**：Java 版箱子介面（只接受左鍵），基岩版原生表單
-- **效能**：資料只在記憶體讀寫，定時批次寫入 SQLite；區塊一律非同步載入
+- **效能**：資料只在記憶體讀寫，定時批次寫入 SQLite（預設）或 MySQL（storage.database，換類型時自動搬移舊資料）；區塊一律非同步載入
 - **自動補齊設定**：更新版本後缺少的設定與訊息會自動補上，原有的值不會被改掉
 - **更新檢查**：啟動時與 `/coretp version` 向 GitHub Releases 檢查新版本
 
@@ -150,7 +150,7 @@ CoreTP is the successor to [Cback](https://github.com/clre20/CoreTP/releases/tag
   - Disabled worlds: the teleport is refused if either the origin or the destination is listed
   - Pricing: by distance and a flat cross-world fee, each switchable; both off means free (needs Vault)
 - **Two interfaces**: chest menus for Java (left click only), native forms for Bedrock
-- **Performance**: data is read and written in memory and batch-saved to SQLite; chunks load asynchronously
+- **Performance**: data is read and written in memory and batch-saved to SQLite (default) or MySQL (storage.database; data is migrated automatically when you switch); chunks load asynchronously
 - **Config auto-fill**: missing settings and messages are added after an update, existing values are kept
 - **Update check**: on startup and with `/coretp version`, against GitHub Releases
 
