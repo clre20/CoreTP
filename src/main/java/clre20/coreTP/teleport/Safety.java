@@ -19,17 +19,39 @@ public final class Safety {
     private Safety() {
     }
 
-    /** 給家、地標、歷史位置用的寬鬆檢查：不會窒息、不在岩漿或火裡。 */
+    /** 腳下最多可以空幾格（摔落 3 格以內不會受傷）。 */
+    private static final int MAX_DROP = 3;
+
+    /**
+     * 給家、地標、歷史位置、TPA 用的寬鬆檢查：不會窒息、不在岩漿或火裡、不在虛空，
+     * 而且腳下 {@value #MAX_DROP} 格內有實心方塊或水（家設在半空中、區塊被改掉時不會直接摔死）。
+     */
     public static boolean isSafeDestination(Location loc) {
+        if (loc.getWorld() == null || loc.getY() < loc.getWorld().getMinHeight()
+                || loc.getY() >= loc.getWorld().getMaxHeight()) {
+            return false;
+        }
         Block feet = loc.getBlock();
         Block head = feet.getRelative(BlockFace.UP);
         if (burns(feet.getType()) || burns(head.getType())) {
             return false;
         }
-        if (burns(feet.getRelative(BlockFace.DOWN).getType())) {
+        if (feet.getType().isOccluding() || head.getType().isOccluding()) {
             return false;
         }
-        return !head.getType().isOccluding();
+        int min = loc.getWorld().getMinHeight();
+        Block below = feet.getRelative(BlockFace.DOWN);
+        for (int i = 0; i <= MAX_DROP && below.getY() >= min; i++) {
+            Material m = below.getType();
+            if (burns(m)) {
+                return false;
+            }
+            if (m.isSolid() || m == Material.WATER) {
+                return true;
+            }
+            below = below.getRelative(BlockFace.DOWN);
+        }
+        return false;
     }
 
     /** 給隨機傳送用的嚴格檢查：腳下是實心且無害的方塊，身體兩格可通過。 */

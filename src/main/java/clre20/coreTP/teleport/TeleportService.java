@@ -338,8 +338,9 @@ public final class TeleportService {
             busy.remove(id);
             return;
         }
+        // TPA 也檢查：落點由對方決定（/tpahere 時對方可以先站到岩漿或虛空邊再讓你接受）
         boolean checkSafety = plugin.settings().safetyCheck
-                && (module == Module.HOME || module == Module.WARP || module == Module.BACK);
+                && (module == Module.HOME || module == Module.WARP || module == Module.BACK || module == Module.TPA);
         if (!checkSafety) {
             finish(mover, payer, module, s, loc, onDone);
             return;

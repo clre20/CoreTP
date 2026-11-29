@@ -46,7 +46,9 @@ public final class PlayerListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         plugin.data().join(player);
-        if (plugin.settings().updateNotifyOnJoin && player.hasPermission("coretp.version")) {
+        // 有 HttpHub 時由 HttpHub 統一在登入 3 秒後提醒（避免重複提醒與重複查詢）
+        if (plugin.settings().updateNotifyOnJoin && player.hasPermission("coretp.version")
+                && !Bukkit.getPluginManager().isPluginEnabled("HttpHub")) {
             UUID id = player.getUniqueId();
             Bukkit.getScheduler().runTaskLater(plugin, () -> plugin.updates().notifyIfOutdated(id), 60L);
         }

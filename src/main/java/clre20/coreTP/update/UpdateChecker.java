@@ -72,40 +72,12 @@ public final class UpdateChecker {
         return future;
     }
 
+    /** 讀 github.com 的轉址取得最新版本（不走 api.github.com，不受每小時 60 次限制）。 */
     private Result fetch() {
         try {
-            String body;
-            if (clre20.httpHub.api.HttpHubAPI.isAvailable()) {
-                body = clre20.httpHub.api.HttpHubAPI.getStringAsync(plugin, api).get(10, java.util.concurrent.TimeUnit.SECONDS);
-            } else {
-                try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-                    HttpRequest request = HttpRequest.newBuilder(URI.create(api))
-                            .timeout(Duration.ofSeconds(8))
-                            .header("Accept", "application/vnd.github+json")
-                            .header("User-Agent", "CoreTP/" + current)
-                            .GET().build();
-                    HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-                    if (response.statusCode() != 200) {
-                        return new Result(Status.FAILED, "", System.currentTimeMillis());
-                    }
-                    body = response.body();
-                }
-            }
-            if (body == null || body.length() > MAX_BODY) {
-                return new Result(Status.FAILED, "", System.currentTimeMillis());
-            }
-            JsonElement root = JsonParser.parseString(body);
-            if (!root.isJsonObject()) {
-                return new Result(Status.FAILED, "", System.currentTimeMillis());
-            }
-            JsonObject obj = root.getAsJsonObject();
-            JsonElement tagElement = obj.get("tag_name");
-            if (tagElement == null || !tagElement.isJsonPrimitive()) {
-                return new Result(Status.FAILED, "", System.currentTimeMillis());
-            }
-            String latest = strip(tagElement.getAsString());
+            String latest = UpdateLookup.latest("clre20/CoreTP", "CoreTP/" + current).get(20, java.util.concurrent.TimeUnit.SECONDS);
             // 遠端資料不可信：只接受純數字版本號
-            if (!VERSION.matcher(latest).matches()) {
+            if (latest == null || !VERSION.matcher(latest).matches()) {
                 return new Result(Status.FAILED, "", System.currentTimeMillis());
             }
             int cmp = compare(strip(current), latest);
