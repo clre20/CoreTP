@@ -26,6 +26,7 @@ public final class Messages {
 
     public Messages(JavaPlugin plugin) {
         yml = YamlFiles.load(plugin, "messages.yml");
+        ConsoleText.bind(yml);
         prefix = AMP.deserialize(raw("general.prefix"));
         try {
             timeFormat = DateTimeFormatter.ofPattern(raw("general.time-format")).withZone(ZoneId.systemDefault());

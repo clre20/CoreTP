@@ -84,7 +84,7 @@ public final class CbackMigrator {
             }
             if (verified != written) {
                 Files.deleteIfExists(zip);
-                throw new IOException("備份檔案數量不符（" + verified + " / " + written + "）");
+                throw new IOException(clre20.coreTP.config.ConsoleText.t("backup-count-mismatch", "verified", verified, "written", written));
             }
             log.info(msg.console("migration.zipped", "file", zip.getFileName().toString()));
 

@@ -86,7 +86,7 @@ public final class DataStore {
                 String name = player.getName();
                 data = db.submit(() -> db.loadPlayer(uuid, name, maxBack)).get(10, TimeUnit.SECONDS);
             } catch (Exception e) {
-                plugin.getLogger().log(Level.SEVERE, "無法載入玩家資料：" + player.getName(), e);
+                plugin.getLogger().log(Level.SEVERE, clre20.coreTP.config.ConsoleText.t("player-load-failed", "player", player.getName()), e);
                 return null;
             }
         }

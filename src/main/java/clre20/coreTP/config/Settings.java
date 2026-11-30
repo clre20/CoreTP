@@ -93,7 +93,7 @@ public final class Settings {
             try {
                 causes.add(TeleportCause.valueOf(name.trim().toUpperCase(Locale.ROOT)));
             } catch (IllegalArgumentException | NullPointerException e) {
-                plugin.getLogger().warning("modules/back.yml 的 allowed-causes 有無法辨識的項目：" + name);
+                plugin.getLogger().warning(ConsoleText.t("back-cause-unknown", "cause", name));
             }
         }
         backCauses = causes;

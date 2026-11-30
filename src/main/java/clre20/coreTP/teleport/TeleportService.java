@@ -305,7 +305,7 @@ public final class TeleportService {
         } catch (RuntimeException e) {
             busy.remove(id);
             selfTeleporting.remove(id);
-            plugin.getLogger().log(java.util.logging.Level.WARNING, "傳送流程發生錯誤", e);
+            plugin.getLogger().log(java.util.logging.Level.WARNING, clre20.coreTP.config.ConsoleText.t("teleport-error"), e);
             Player p = Bukkit.getPlayer(id);
             if (p != null) {
                 plugin.messages().send(p, "teleport.failed");

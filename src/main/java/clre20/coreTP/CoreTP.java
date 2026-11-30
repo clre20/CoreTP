@@ -50,6 +50,8 @@ public final class CoreTP extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        clre20.coreTP.config.ConsoleText.init(this);
+        clre20.coreTP.storage.SqlStore.setText(clre20.coreTP.config.ConsoleText::t);
         messages = new Messages(this);
 
         // 舊的 Cback 還裝著：不遷移、不載入任何資料，所有指令只提示
@@ -66,7 +68,7 @@ public final class CoreTP extends JavaPlugin {
         database = new Database(getLogger());
         try {
             if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
-                throw new IllegalStateException("無法建立資料夾 " + getDataFolder());
+                throw new IllegalStateException(clre20.coreTP.config.ConsoleText.t("folder-failed", "path", getDataFolder()));
             }
             // 讀 config.yml 的 storage.database（Settings 還沒載入；第一次啟動沒有檔案時用預設 SQLite）
             org.bukkit.configuration.file.YamlConfiguration cfg = org.bukkit.configuration.file.YamlConfiguration
@@ -79,7 +81,7 @@ public final class CoreTP extends JavaPlugin {
             data = new DataStore(this, database);
             data.start();
         } catch (Exception e) {
-            getLogger().log(Level.SEVERE, "CoreTP 啟動失敗，已停用。", e);
+            getLogger().log(Level.SEVERE, clre20.coreTP.config.ConsoleText.t("start-failed"), e);
             database.close();
             Bukkit.getPluginManager().disablePlugin(this);
             return;
@@ -143,7 +145,7 @@ public final class CoreTP extends JavaPlugin {
     private void register(String name, TabExecutor executor) {
         PluginCommand command = getCommand(name);
         if (command == null) {
-            getLogger().warning("plugin.yml 缺少指令：" + name);
+            getLogger().warning(clre20.coreTP.config.ConsoleText.t("command-missing", "command", name));
             return;
         }
         command.setExecutor(executor);

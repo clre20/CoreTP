@@ -37,16 +37,16 @@ public final class YamlFiles {
             File broken = new File(file.getParentFile(), file.getName() + ".broken-" + System.currentTimeMillis());
             try {
                 Files.move(file.toPath(), broken.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                plugin.getLogger().warning(resource + " 格式錯誤，已備份為 " + broken.getName() + " 並改用預設值。");
+                plugin.getLogger().warning(ConsoleText.t("yaml-broken", "file", resource, "backup", broken.getName()));
             } catch (IOException moveError) {
-                plugin.getLogger().log(Level.WARNING, "無法備份格式錯誤的 " + resource, moveError);
+                plugin.getLogger().log(Level.WARNING, ConsoleText.t("yaml-backup-failed", "file", resource), moveError);
             }
             plugin.saveResource(resource, true);
             user = new YamlConfiguration();
             try {
                 user.load(file);
             } catch (IOException | InvalidConfigurationException again) {
-                plugin.getLogger().log(Level.SEVERE, "無法讀取 " + resource + "，將使用內建預設值。", again);
+                plugin.getLogger().log(Level.SEVERE, ConsoleText.t("yaml-unreadable", "file", resource), again);
                 return defaults;
             }
         }
@@ -65,9 +65,9 @@ public final class YamlFiles {
         if (changed) {
             try {
                 user.save(file);
-                plugin.getLogger().info(resource + " 已自動補齊缺少的項目。");
+                plugin.getLogger().info(ConsoleText.t("yaml-filled", "file", resource));
             } catch (IOException e) {
-                plugin.getLogger().log(Level.WARNING, "無法寫回 " + resource, e);
+                plugin.getLogger().log(Level.WARNING, ConsoleText.t("yaml-save-failed", "file", resource), e);
             }
         }
         user.setDefaults(defaults);
@@ -80,7 +80,7 @@ public final class YamlFiles {
                 return YamlConfiguration.loadConfiguration(new InputStreamReader(in, StandardCharsets.UTF_8));
             }
         } catch (IOException e) {
-            plugin.getLogger().log(Level.WARNING, "無法讀取內建的 " + resource, e);
+            plugin.getLogger().log(Level.WARNING, ConsoleText.t("yaml-builtin-unreadable", "file", resource), e);
         }
         return new YamlConfiguration();
     }

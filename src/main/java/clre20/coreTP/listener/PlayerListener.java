@@ -35,7 +35,7 @@ public final class PlayerListener implements Listener {
         try {
             plugin.data().preLogin(event.getUniqueId(), event.getName());
         } catch (Exception e) {
-            plugin.getLogger().log(Level.SEVERE, "無法載入玩家資料：" + event.getName(), e);
+            plugin.getLogger().log(Level.SEVERE, clre20.coreTP.config.ConsoleText.t("player-load-failed", "player", event.getName()), e);
             // 寧可請玩家重新登入，也不要用空白資料蓋掉原本的資料
             event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER,
                     plugin.messages().text("general.data-load-failed"));

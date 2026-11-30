@@ -69,7 +69,7 @@ public final class Database {
                 try {
                     future.complete(job.call());
                 } catch (Throwable t) {
-                    log.log(Level.SEVERE, "資料庫操作失敗", t);
+                    log.log(Level.SEVERE, clre20.coreTP.config.ConsoleText.t("db-failed"), t);
                     future.completeExceptionally(t);
                 }
             });
@@ -84,7 +84,7 @@ public final class Database {
         io.shutdown();
         try {
             if (!io.awaitTermination(30, TimeUnit.SECONDS)) {
-                log.warning("資料寫入逾時，部分資料可能沒有存檔。");
+                log.warning(clre20.coreTP.config.ConsoleText.t("db-close-timeout"));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
