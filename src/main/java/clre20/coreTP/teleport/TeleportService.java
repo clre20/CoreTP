@@ -413,7 +413,11 @@ public final class TeleportService {
             } else {
                 // 傳送沒有成功：退款
                 if (charged > 0 && econ != null) {
-                    econ.deposit(Bukkit.getOfflinePlayer(payerId), charged);
+                    if (!econ.deposit(Bukkit.getOfflinePlayer(payerId), charged)) {
+                        // 退款被經濟插件拒絕：記在後台，方便手動補回
+                        plugin.getLogger().warning(clre20.coreTP.config.ConsoleText.t("refund-failed", "uuid", payerId,
+                                "amount", econ.format(charged)));
+                    }
                 }
                 if (m != null) {
                     plugin.messages().send(m, "teleport.failed");

@@ -36,8 +36,8 @@ public final class VaultEconomy implements Economy {
     }
 
     @Override
-    public void deposit(OfflinePlayer player, double amount) {
-        vault.depositPlayer(player, amount);
+    public boolean deposit(OfflinePlayer player, double amount) {
+        return vault.depositPlayer(player, amount).transactionSuccess();
     }
 
     @Override

@@ -11,7 +11,8 @@ public interface Economy {
 
     boolean withdraw(OfflinePlayer player, double amount);
 
-    void deposit(OfflinePlayer player, double amount);
+    /** @return 是否成功 */
+    boolean deposit(OfflinePlayer player, double amount);
 
     String format(double amount);
 }

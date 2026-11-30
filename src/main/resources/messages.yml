@@ -278,3 +278,4 @@ console:
   db-migrate-skip: "新資料庫的 {table} 已有 {count} 筆資料，不搬移（避免重複）"
   db-migrate-failed: "搬移 {table} 失敗：{reason}"
   db-migrate-done: "已搬移 {table}：{count} 筆"
+  refund-failed: "傳送失敗退款被經濟插件拒絕，請手動補回：玩家 {uuid}，金額 {amount}"
