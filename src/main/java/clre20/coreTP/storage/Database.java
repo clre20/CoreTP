@@ -70,6 +70,9 @@ public final class Database {
                     future.complete(job.call());
                 } catch (Throwable t) {
                     log.log(Level.SEVERE, clre20.coreTP.config.ConsoleText.t("db-failed"), t);
+                    if (db != null) {
+                        db.markSuspect();
+                    }
                     future.completeExceptionally(t);
                 }
             });
