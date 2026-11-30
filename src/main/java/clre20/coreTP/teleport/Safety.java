@@ -39,15 +39,21 @@ public final class Safety {
         if (feet.getType().isOccluding() || head.getType().isOccluding()) {
             return false;
         }
+        // 往下找落腳點：實心方塊或水才算接得住。梯子、藤蔓等可攀爬方塊會慢慢往下滑，
+        // 所以只是「繼續往下看、不算懸空」，底下仍要有落腳點，途中有岩漿或火一律不安全
         int min = loc.getWorld().getMinHeight();
         Block below = feet.getRelative(BlockFace.DOWN);
-        for (int i = 0; i <= MAX_DROP && below.getY() >= min; i++) {
+        int air = 0;
+        for (int scanned = 0; scanned < 384 && below.getY() >= min; scanned++) {
             Material m = below.getType();
             if (burns(m)) {
                 return false;
             }
-            if (m.isSolid() || m == Material.WATER) {
+            if (m.isSolid() || m == Material.WATER || m == Material.BUBBLE_COLUMN) {
                 return true;
+            }
+            if (!org.bukkit.Tag.CLIMBABLE.isTagged(m) && ++air > MAX_DROP) {
+                return false;
             }
             below = below.getRelative(BlockFace.DOWN);
         }
