@@ -106,8 +106,11 @@ public final class CoreTP extends JavaPlugin {
         // 每 5 分鐘清一次過期的冷卻紀錄
         Bukkit.getScheduler().runTaskTimer(this, teleports::pruneCooldowns, 6000L, 6000L);
 
-        if (clre20.httpHub.api.HttpHubAPI.isAvailable()) {
-            clre20.httpHub.api.HttpHubAPI.registerUpdateCheck(this, "clre20/CoreTP", getPluginMeta().getVersion(), "coretp.version", null);
+        // 先確認 HttpHub 已啟用才碰它的類別，沒裝 HttpHub 時才不會 NoClassDefFoundError
+        if (getServer().getPluginManager().isPluginEnabled("HttpHub") && clre20.httpHub.api.HttpHubAPI.isAvailable()) {
+            if (settings.updateCheckOnStartup) {
+                clre20.httpHub.api.HttpHubAPI.registerUpdateCheck(this, "clre20/CoreTP", getPluginMeta().getVersion(), "coretp.version", null);
+            }
         } else if (settings.updateCheckOnStartup) {
             updates.logOnStartup();
         }
