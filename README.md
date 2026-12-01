@@ -22,14 +22,14 @@ CoreTP 是 [Cback](https://github.com/clre20/CoreTP/releases/tag/v2.0.1) 的後�
   * `/back` 回到最近一筆，`/eback` 開啟歷史清單
   * 內建時間間隔與最小距離過濾，避免基岩版延遲或防作弊拉回蓋掉真正的位置
 - **隨機傳送**：在玩家目前所在的世界內尋找安全落點，各世界可設定不同範圍
-- **安全落點檢查**：傳送到家、地標、歷史位置與 TPA 目的地前，檢查是否會窒息、掉進岩漿或虛空
+- **安全落點檢查**：傳送到家、地標、歷史位置與 TPA 目的地前，檢查是否會窒息、掉進岩漿或虛空；腳下 3 格內要有實心方塊或水，梯子、鷹架、藤蔓等可攀爬方塊不算懸空，下方有岩漿或火則不傳送
 - **每個功能獨立設定**（`modules/tpa.yml`、`home.yml`、`warp.yml`、`back.yml`、`rtp.yml`）：
   * 等待秒數、移動或受傷是否取消、冷卻秒數
   * 停用的世界：出發地或目的地任一方在清單內就不傳送
-  * 收費：依距離、跨世界固定費用，兩者可分別開關，都關閉就是免費（需要 Vault）
+  * 收費：依距離、跨世界固定費用，兩者可分別開關，都關閉就是免費（需要 Vault）；傳送失敗會退款，經濟插件拒絕退款時後台會記錄玩家與金額，方便手動補回
 - **雙端介面**：Java 版箱子介面（只接受左鍵），基岩版原生表單
 - **效能**：
-  * 資料只在記憶體讀寫，定時批次寫入 SQLite（預設）或 MySQL
+  * 資料只在記憶體讀寫，定時批次寫入 SQLite（預設）或 MySQL；MySQL 斷線時，寫入失敗後下一次存取會立即重新連線
   * 換資料庫類型時啟動自動搬移舊資料；區塊一律非同步載入
 - **設定與訊息**：
   * 所有文字都在 `messages.yml`，使用 `&` 顏色代碼
@@ -168,14 +168,14 @@ CoreTP is the successor to [Cback](https://github.com/clre20/CoreTP/releases/tag
   * `/back` returns to the latest entry, `/eback` opens the history
   * Time and distance filters stop Bedrock lag or anti-cheat setbacks from overwriting real locations
 - **Random teleport**: finds a safe spot in the player's current world, with per-world ranges
-- **Safe destinations**: before teleporting to a home, warp, history entry or TPA target, checks for suffocation, lava and the void
+- **Safe destinations**: before teleporting to a home, warp, history entry or TPA target, checks for suffocation, lava and the void; there must be a solid block or water within 3 blocks below, climbable blocks such as ladders, scaffolding and vines don't count as a drop, and lava or fire below blocks the teleport
 - **Per-feature config** (`modules/tpa.yml`, `home.yml`, `warp.yml`, `back.yml`, `rtp.yml`):
   * Warmup, cancel on move or damage, cooldown
   * Disabled worlds: the teleport is refused if either the origin or the destination is listed
   * Pricing: by distance and a flat cross-world fee, each switchable; both off means free (needs Vault)
 - **Two interfaces**: chest menus for Java (left click only), native forms for Bedrock
 - **Performance**:
-  * Data is read and written in memory and batch-saved to SQLite (default) or MySQL
+  * Data is read and written in memory and batch-saved to SQLite (default) or MySQL; if the MySQL connection drops, the next access after a failed write reconnects right away
   * Data is migrated automatically when you switch database type; chunks load asynchronously
 - **Config & messages**:
   * All text is in `messages.yml`, using `&` colour codes
