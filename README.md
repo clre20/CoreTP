@@ -22,7 +22,8 @@ CoreTP 是 [Cback](https://github.com/clre20/CoreTP/releases/tag/v2.0.1) 的後�
   * `/back` 回到最近一筆，`/eback` 開啟歷史清單
   * 內建時間間隔與最小距離過濾，避免基岩版延遲或防作弊拉回蓋掉真正的位置
 - **隨機傳送**：在玩家目前所在的世界內尋找安全落點，各世界可設定不同範圍
-- **安全落點檢查**：傳送到家、地標、歷史位置與 TPA 目的地前，檢查是否會窒息、掉進岩漿或虛空；腳下 3 格內要有實心方塊或水，梯子、鷹架、藤蔓等可攀爬方塊不算懸空，下方有岩漿或火則不傳送
+- **安全落點檢查**：傳送到家、地標、歷史位置與 TPA 目的地前，檢查是否會窒息、掉進岩漿或虛空；腳下 3 格內要有實心方塊或水，梯子、鷹架、藤蔓等可攀爬方塊不算懸空，下方有岩漿或火則算不安全
+- **不安全落點確認**：落點不安全時（例如浮空的家、地獄上層）不會直接取消，而是先跳出確認介面告知玩家，按「仍要前往」才開始倒數；倒數結束時落點若變了（例如 TPA 對方移動）會再確認一次
 - **每個功能獨立設定**（`modules/tpa.yml`、`home.yml`、`warp.yml`、`back.yml`、`rtp.yml`）：
   * 等待秒數、移動或受傷是否取消、冷卻秒數
   * 停用的世界：出發地或目的地任一方在清單內就不傳送
@@ -123,6 +124,8 @@ CoreTP 會匯入歷史位置，把整個 `Cback` 資料夾壓縮成 `plugins/Cor
 | `storage.save-interval-seconds` | 資料多久批次寫入一次（玩家離線與關服時一定會存） |
 | `storage.database.*` | `sqlite`（預設）或 `mysql`，以及 MySQL 連線與資料表前綴 |
 | `safety.check-destination` | 傳送前檢查落點是否安全 |
+| `safety.confirm-unsafe` | 落點不安全時跳出確認介面（`false` 則直接取消） |
+| `safety.confirm-timeout-seconds` | 確認介面的有效秒數 |
 | `countdown.actionbar` | 倒數顯示在快捷欄上方（`true`）或聊天室（`false`） |
 | `update-checker.check-on-startup`、`update-checker.notify-on-join` | 版本檢查 |
 | `gui.filler`、`gui.icons.*` | 箱子介面的填充物與各按鈕圖示 |
@@ -168,7 +171,8 @@ CoreTP is the successor to [Cback](https://github.com/clre20/CoreTP/releases/tag
   * `/back` returns to the latest entry, `/eback` opens the history
   * Time and distance filters stop Bedrock lag or anti-cheat setbacks from overwriting real locations
 - **Random teleport**: finds a safe spot in the player's current world, with per-world ranges
-- **Safe destinations**: before teleporting to a home, warp, history entry or TPA target, checks for suffocation, lava and the void; there must be a solid block or water within 3 blocks below, climbable blocks such as ladders, scaffolding and vines don't count as a drop, and lava or fire below blocks the teleport
+- **Safe destinations**: before teleporting to a home, warp, history entry or TPA target, checks for suffocation, lava and the void; there must be a solid block or water within 3 blocks below, climbable blocks such as ladders, scaffolding and vines don't count as a drop, and lava or fire below counts as unsafe
+- **Unsafe destination confirmation**: an unsafe destination (a floating home, the Nether roof) is no longer cancelled outright; a confirmation menu warns the player first, and the countdown only starts after they click "Go anyway". If the spot changes before the countdown ends (e.g. the TPA target moves), the player is asked again
 - **Per-feature config** (`modules/tpa.yml`, `home.yml`, `warp.yml`, `back.yml`, `rtp.yml`):
   * Warmup, cancel on move or damage, cooldown
   * Disabled worlds: the teleport is refused if either the origin or the destination is listed
@@ -269,6 +273,8 @@ CoreTP imports the location history, zips the whole `Cback` folder to `plugins/C
 | `storage.save-interval-seconds` | How often data is batch-saved (always saved on quit and shutdown) |
 | `storage.database.*` | `sqlite` (default) or `mysql`, plus the MySQL connection and table prefix |
 | `safety.check-destination` | Check that the destination is safe before teleporting |
+| `safety.confirm-unsafe` | Ask for confirmation on unsafe destinations (`false` cancels instead) |
+| `safety.confirm-timeout-seconds` | How long the confirmation stays valid |
 | `countdown.actionbar` | Show the countdown above the hotbar (`true`) or in chat (`false`) |
 | `update-checker.check-on-startup`, `update-checker.notify-on-join` | Update checks |
 | `gui.filler`, `gui.icons.*` | Chest menu filler and button icons |

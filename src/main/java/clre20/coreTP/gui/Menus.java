@@ -158,6 +158,21 @@ public final class Menus {
         show(p, m);
     }
 
+    /** 落點不安全時的確認介面；按鈕只帶 token，實際傳送資料留在 TeleportService。 */
+    public void openUnsafeConfirm(Player p, long token, String world, int x, int y, int z, int seconds) {
+        MenuModel m = model("gui.unsafe-confirm.title");
+        button(m, "confirm", Material.LIME_CONCRETE, "gui.unsafe-confirm.confirm", "gui.unsafe-confirm.confirm-lore",
+                pl -> {
+                    pl.closeInventory();
+                    plugin.teleports().confirmUnsafe(pl, token);
+                }, "world", world, "x", x, "y", y, "z", z, "seconds", seconds);
+        button(m, "cancel", Material.RED_CONCRETE, "gui.unsafe-confirm.cancel", null, pl -> {
+            pl.closeInventory();
+            plugin.teleports().declineUnsafe(pl, token);
+        });
+        show(p, m);
+    }
+
     public void openPublicHomes(Player p) {
         if (guard(p, Module.HOME, "coretp.home.visit") == null) {
             return;

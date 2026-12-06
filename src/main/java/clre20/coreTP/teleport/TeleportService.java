@@ -20,7 +20,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 所有傳送共用的流程：世界停用檢查 → 冷卻 → 費用 → 等待倒數 → 取得目的地 → 安全檢查 → 扣款 → 傳送。
+ * 所有傳送共用的流程：世界停用檢查 → 冷卻 → 費用 → 落點安全確認 → 等待倒數 → 取得目的地 → 安全檢查 → 扣款 → 傳送。
+ * 落點不安全時先跳出確認介面，玩家按「仍要前往」才開始倒數。
  * 只存 UUID，不長期持有 Player。全部在主執行緒執行。
  */
 public final class TeleportService {
@@ -64,9 +65,16 @@ public final class TeleportService {
         Destination dest;
         Runnable onDone;
         int remaining;
+        /** 玩家已確認過的不安全落點（null = 還沒確認）。 */
+        @Nullable Location accepted;
         UUID world;
         int bx, by, bz;
         BukkitTask task;
+    }
+
+    /** 等待玩家確認的不安全傳送。只存 UUID 與目的地，不持有 Player。 */
+    private record Pending(long token, Module module, UUID payer, Destination dest, @Nullable Runnable onDone,
+                           Location at, long expiresAt) {
     }
 
     private static final int MODULES = Module.values().length;
@@ -76,6 +84,8 @@ public final class TeleportService {
     private final Set<UUID> busy = new HashSet<>();
     private final Set<UUID> selfTeleporting = new HashSet<>();
     private final Map<UUID, long[]> cooldowns = new HashMap<>();
+    private final Map<UUID, Pending> pendings = new HashMap<>();
+    private long nextToken;
     private final boolean vaultPresent;
     private Economy economy;
 
@@ -124,6 +134,11 @@ public final class TeleportService {
      * @return 是否通過事前檢查並開始（不代表傳送一定成功）
      */
     public boolean start(Player mover, Player payer, Module module, Destination dest, @Nullable Runnable onDone) {
+        return start(mover, payer, module, dest, onDone, null);
+    }
+
+    private boolean start(Player mover, Player payer, Module module, Destination dest, @Nullable Runnable onDone,
+                          @Nullable Location accepted) {
         UUID id = mover.getUniqueId();
         if (isTeleporting(id)) {
             plugin.messages().send(mover, "teleport.already");
@@ -141,11 +156,55 @@ public final class TeleportService {
         if (peek != null && !canAfford(mover, payer, cost(s, payer, mover.getLocation(), peek))) {
             return false;
         }
+        // 新的傳送取代還沒回覆的確認
+        pendings.remove(id);
 
+        // 倒數前先檢查落點：不安全就先問玩家，確認後才開始倒數
+        if (accepted == null && peek != null && peek.getWorld() != null && safetyApplies(module)) {
+            busy.add(id);
+            UUID payerId = payer.getUniqueId();
+            Location at = peek.clone();
+            CompletableFuture<?> chunk;
+            try {
+                chunk = at.getWorld().getChunkAtAsync(at);
+            } catch (RuntimeException e) {
+                chunk = CompletableFuture.failedFuture(e);
+            }
+            chunk.whenComplete((c, err) -> sync(() -> guarded(id, () -> {
+                busy.remove(id);
+                Player m = Bukkit.getPlayer(id);
+                if (m == null) {
+                    return;
+                }
+                Player pay = payerId.equals(id) ? m : Bukkit.getPlayer(payerId);
+                if (pay == null) {
+                    plugin.messages().send(m, "teleport.payer-offline");
+                    return;
+                }
+                if (err != null) {
+                    notify(m, pay, "teleport.failed");
+                    return;
+                }
+                if (!Safety.isSafeDestination(at)) {
+                    askConfirm(m, pay, module, dest, onDone, at);
+                    return;
+                }
+                beginWarmup(m, pay, module, dest, onDone, null);
+            })));
+            return true;
+        }
+        beginWarmup(mover, payer, module, dest, onDone, accepted);
+        return true;
+    }
+
+    private void beginWarmup(Player mover, Player payer, Module module, Destination dest, @Nullable Runnable onDone,
+                             @Nullable Location accepted) {
+        UUID id = mover.getUniqueId();
+        ModuleSettings s = plugin.settings().module(module);
         int seconds = mover.hasPermission("coretp.bypass.warmup") ? 0 : s.warmupSeconds();
         if (seconds <= 0) {
-            execute(mover, payer.getUniqueId(), module, dest, onDone);
-            return true;
+            execute(mover, payer.getUniqueId(), module, dest, onDone, accepted);
+            return;
         }
 
         Warmup w = new Warmup();
@@ -154,6 +213,7 @@ public final class TeleportService {
         w.dest = dest;
         w.onDone = onDone;
         w.remaining = seconds;
+        w.accepted = accepted;
         Location at = mover.getLocation();
         w.world = mover.getWorld().getUID();
         w.bx = at.getBlockX();
@@ -163,7 +223,44 @@ public final class TeleportService {
         plugin.messages().send(mover, "teleport.warmup-start", "seconds", seconds);
         showCountdown(mover, seconds);
         w.task = Bukkit.getScheduler().runTaskTimer(plugin, () -> tick(id), 20L, 20L);
-        return true;
+    }
+
+    /** 確認介面按下「仍要前往」。token 用來確認按的是目前這一次的介面，不是舊的。 */
+    public void confirmUnsafe(Player mover, long token) {
+        UUID id = mover.getUniqueId();
+        Pending pd = pendings.get(id);
+        if (pd == null || pd.token() != token) {
+            plugin.messages().send(mover, "teleport.confirm-expired");
+            return;
+        }
+        pendings.remove(id);
+        if (System.currentTimeMillis() > pd.expiresAt()) {
+            plugin.messages().send(mover, "teleport.confirm-expired");
+            return;
+        }
+        Player payer = pd.payer().equals(id) ? mover : Bukkit.getPlayer(pd.payer());
+        if (payer == null) {
+            plugin.messages().send(mover, "teleport.payer-offline");
+            return;
+        }
+        // 重新走一次完整的檢查（世界、冷卻、費用），只略過已確認過的落點檢查
+        start(mover, payer, pd.module(), pd.dest(), pd.onDone(), pd.at());
+    }
+
+    /** 確認介面按下「取消」。 */
+    public void declineUnsafe(Player mover, long token) {
+        UUID id = mover.getUniqueId();
+        Pending pd = pendings.get(id);
+        if (pd == null || pd.token() != token) {
+            return;
+        }
+        pendings.remove(id);
+        Player payer = pd.payer().equals(id) ? mover : Bukkit.getPlayer(pd.payer());
+        if (payer != null) {
+            notify(mover, payer, "teleport.cancelled");
+        } else {
+            plugin.messages().send(mover, "teleport.cancelled");
+        }
     }
 
     /** PlayerMoveEvent：呼叫前已確認 idle() 為 false 且換了方塊。 */
@@ -199,6 +296,7 @@ public final class TeleportService {
 
     public void quit(UUID id) {
         cancel(id, null);
+        pendings.remove(id);
         busy.remove(id);
         selfTeleporting.remove(id);
         long[] cd = cooldowns.get(id);
@@ -209,6 +307,10 @@ public final class TeleportService {
 
     /** 清掉已經過期的冷卻紀錄，避免離線玩家的資料一直留在記憶體。 */
     public void pruneCooldowns() {
+        if (!pendings.isEmpty()) {
+            long now = System.currentTimeMillis();
+            pendings.values().removeIf(pd -> now > pd.expiresAt());
+        }
         if (cooldowns.isEmpty()) {
             return;
         }
@@ -234,6 +336,7 @@ public final class TeleportService {
             }
         }
         warmups.clear();
+        pendings.clear();
         busy.clear();
         selfTeleporting.clear();
         cooldowns.clear();
@@ -241,6 +344,7 @@ public final class TeleportService {
 
     /** 重載設定時取消所有等待中的傳送。 */
     public void cancelAll() {
+        pendings.clear();
         for (UUID id : new HashSet<>(warmups.keySet())) {
             cancel(id, "teleport.cancelled");
         }
@@ -273,7 +377,7 @@ public final class TeleportService {
         }
         warmups.remove(id);
         w.task.cancel();
-        execute(p, w.payer, w.module, w.dest, w.onDone);
+        execute(p, w.payer, w.module, w.dest, w.onDone, w.accepted);
     }
 
     private void showCountdown(Player p, int seconds) {
@@ -284,7 +388,8 @@ public final class TeleportService {
         }
     }
 
-    private void execute(Player mover, UUID payerId, Module module, Destination dest, @Nullable Runnable onDone) {
+    private void execute(Player mover, UUID payerId, Module module, Destination dest, @Nullable Runnable onDone,
+                         @Nullable Location accepted) {
         UUID id = mover.getUniqueId();
         busy.add(id);
         CompletableFuture<Resolved> future;
@@ -295,7 +400,7 @@ public final class TeleportService {
             plugin.messages().send(mover, "teleport.failed");
             return;
         }
-        future.whenComplete((res, err) -> sync(() -> guarded(id, () -> afterResolve(id, payerId, module, res, err, onDone))));
+        future.whenComplete((res, err) -> sync(() -> guarded(id, () -> afterResolve(id, payerId, module, dest, res, err, onDone, accepted))));
     }
 
     /** 流程中任何例外（例如經濟插件出錯）都要解除「傳送中」狀態，不能讓玩家卡住。 */
@@ -313,8 +418,8 @@ public final class TeleportService {
         }
     }
 
-    private void afterResolve(UUID id, UUID payerId, Module module, @Nullable Resolved res, @Nullable Throwable err,
-                              @Nullable Runnable onDone) {
+    private void afterResolve(UUID id, UUID payerId, Module module, Destination dest, @Nullable Resolved res, @Nullable Throwable err,
+                              @Nullable Runnable onDone, @Nullable Location accepted) {
         Player mover = Bukkit.getPlayer(id);
         if (mover == null) {
             busy.remove(id);
@@ -338,10 +443,8 @@ public final class TeleportService {
             busy.remove(id);
             return;
         }
-        // TPA 也檢查：落點由對方決定（/tpahere 時對方可以先站到岩漿或虛空邊再讓你接受）
-        boolean checkSafety = plugin.settings().safetyCheck
-                && (module == Module.HOME || module == Module.WARP || module == Module.BACK || module == Module.TPA);
-        if (!checkSafety) {
+        // 倒數期間落點可能變了（方塊被改、TPA 對方移動），再檢查一次
+        if (!safetyApplies(module)) {
             finish(mover, payer, module, s, loc, onDone);
             return;
         }
@@ -353,9 +456,15 @@ public final class TeleportService {
                 return;
             }
             guarded(id, () -> {
-                if (chunkErr != null || !Safety.isSafeDestination(loc)) {
+                if (chunkErr != null) {
                     busy.remove(id);
-                    notify(m, pay, chunkErr != null ? "teleport.failed" : "teleport.unsafe");
+                    notify(m, pay, "teleport.failed");
+                    return;
+                }
+                // 已確認過的落點（同一個位置附近）直接放行；TPA 對方換了位置就要重新確認
+                if (!sameSpot(accepted, loc) && !Safety.isSafeDestination(loc)) {
+                    busy.remove(id);
+                    askConfirm(m, pay, module, dest, onDone, loc);
                     return;
                 }
                 finish(m, pay, module, s, loc, onDone);
@@ -424,6 +533,50 @@ public final class TeleportService {
                 }
             }
         }));
+    }
+
+    // ---------------------------------------------------------------- 落點確認
+
+    /** 隨機傳送自己只會挑安全的位置，不需要確認；其餘功能都要檢查。 */
+    private boolean safetyApplies(Module module) {
+        return plugin.settings().safetyCheck && module != Module.RTP;
+    }
+
+    /** 實際落點是否還在玩家確認過的位置（同世界、每軸 1 格內）。 */
+    private static boolean sameSpot(@Nullable Location accepted, Location loc) {
+        return accepted != null && accepted.getWorld() != null && accepted.getWorld().equals(loc.getWorld())
+                && Math.abs(accepted.getBlockX() - loc.getBlockX()) <= 1
+                && Math.abs(accepted.getBlockY() - loc.getBlockY()) <= 1
+                && Math.abs(accepted.getBlockZ() - loc.getBlockZ()) <= 1;
+    }
+
+    /** 落點不安全：設定關閉確認時直接取消，否則記下這次傳送並開啟確認介面。 */
+    private void askConfirm(Player mover, Player payer, Module module, Destination dest, @Nullable Runnable onDone,
+                            Location at) {
+        if (!plugin.settings().safetyConfirm || at.getWorld() == null) {
+            notify(mover, payer, "teleport.unsafe");
+            return;
+        }
+        UUID id = mover.getUniqueId();
+        long token = ++nextToken;
+        int timeout = plugin.settings().safetyConfirmSeconds;
+        Location snapshot = at.clone();
+        pendings.put(id, new Pending(token, module, payer.getUniqueId(), dest, onDone, snapshot,
+                System.currentTimeMillis() + timeout * 1000L));
+        plugin.messages().send(mover, "teleport.unsafe-confirm", "seconds", timeout);
+        if (!payer.getUniqueId().equals(id)) {
+            plugin.messages().send(payer, "teleport.unsafe-waiting", "player", mover.getName());
+        }
+        String world = snapshot.getWorld().getName();
+        int x = snapshot.getBlockX(), y = snapshot.getBlockY(), z = snapshot.getBlockZ();
+        // 下一個 tick 才開介面：可能是從箱子介面的點擊事件裡觸發的
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            Player p = Bukkit.getPlayer(id);
+            Pending cur = pendings.get(id);
+            if (p != null && cur != null && cur.token() == token) {
+                plugin.menus().openUnsafeConfirm(p, token, world, x, y, z, timeout);
+            }
+        });
     }
 
     // ---------------------------------------------------------------- 檢查

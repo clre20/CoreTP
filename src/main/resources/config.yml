@@ -25,8 +25,12 @@ storage:
       properties: "useSSL=false&characterEncoding=utf8&serverTimezone=UTC"
 
 safety:
-  # 傳送到家、地標、歷史位置前，檢查落點是否會窒息或掉進岩漿
+  # 傳送到家、地標、歷史位置、TPA 前，檢查落點是否會摔落、窒息或掉進岩漿（隨機傳送本身只挑安全位置）
   check-destination: true
+  # 落點不安全時：true = 先跳出確認介面，玩家按「仍要前往」才開始倒數；false = 直接取消傳送
+  confirm-unsafe: true
+  # 確認介面多久內有效（秒，5～300）
+  confirm-timeout-seconds: 30
 
 countdown:
   # 傳送倒數顯示在快捷欄上方（true）或聊天室（false）

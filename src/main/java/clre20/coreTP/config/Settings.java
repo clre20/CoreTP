@@ -26,6 +26,8 @@ public final class Settings {
 
     public final int saveIntervalSeconds;
     public final boolean safetyCheck;
+    public final boolean safetyConfirm;
+    public final int safetyConfirmSeconds;
     public final boolean countdownActionbar;
     public final boolean updateCheckOnStartup;
     public final boolean updateNotifyOnJoin;
@@ -52,6 +54,8 @@ public final class Settings {
         config = YamlFiles.load(plugin, "config.yml");
         saveIntervalSeconds = clamp(config.getInt("storage.save-interval-seconds", 60), 10, 3600);
         safetyCheck = config.getBoolean("safety.check-destination", true);
+        safetyConfirm = config.getBoolean("safety.confirm-unsafe", true);
+        safetyConfirmSeconds = clamp(config.getInt("safety.confirm-timeout-seconds", 30), 5, 300);
         countdownActionbar = config.getBoolean("countdown.actionbar", true);
         updateCheckOnStartup = config.getBoolean("update-checker.check-on-startup", true);
         updateNotifyOnJoin = config.getBoolean("update-checker.notify-on-join", true);
