@@ -13,14 +13,22 @@ import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.logging.Level;
 
 public final class PlayerListener implements Listener {
 
     private final CoreTP plugin;
+    /**
+     * 死亡到重生後一小段時間內，其他插件的傳送不記錄：很多重生點／大廳插件會先讓玩家在原世界出生點重生，
+     * 再傳送到別的世界，這時的出發點是出生點，記下來會蓋掉真正的死亡位置。值：到期時間（死亡中為 Long.MAX_VALUE）。
+     */
+    private final Map<UUID, Long> respawnGuard = new HashMap<>();
 
     public PlayerListener(CoreTP plugin) {
         this.plugin = plugin;
@@ -59,6 +67,8 @@ public final class PlayerListener implements Listener {
         UUID id = event.getPlayer().getUniqueId();
         plugin.teleports().quit(id);
         plugin.tpa().quit(id);
+        plugin.homeInput().quit(id);
+        respawnGuard.remove(id);
         plugin.data().quit(id);
     }
 
@@ -85,19 +95,73 @@ public final class PlayerListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (plugin.teleports().isSelfTeleporting(player.getUniqueId())) {
+        UUID id = player.getUniqueId();
+        String result;
+        if (plugin.teleports().isSelfTeleporting(id)) {
             // CoreTP 自己發起的傳送一定記錄出發點
-            plugin.backs().record(player, event.getFrom(), false, true);
+            result = plugin.backs().record(player, event.getFrom(), false, true);
+        } else if (inRespawnGuard(id)) {
+            result = "respawn"; // 重生後的轉送，出發點不是玩家自己去的地方
         } else if (plugin.settings().backCauses.contains(event.getCause())) {
-            plugin.backs().record(player, event.getFrom(), false, false);
+            result = plugin.backs().record(player, event.getFrom(), false, false);
+        } else {
+            result = "cause";
         }
+        if (plugin.settings().backDebug) {
+            debug(player, event.getCause().name(), event.getFrom(), event.getTo(), result);
+        }
+    }
+
+    private boolean inRespawnGuard(UUID id) {
+        if (respawnGuard.isEmpty()) {
+            return false;
+        }
+        Long until = respawnGuard.get(id);
+        if (until == null) {
+            return false;
+        }
+        if (System.currentTimeMillis() <= until) {
+            return true;
+        }
+        respawnGuard.remove(id);
+        return false;
+    }
+
+    /** back.yml debug: true 時，在後台印出每次傳送與死亡的記錄結果。 */
+    private void debug(Player player, String cause, org.bukkit.Location from, @org.jetbrains.annotations.Nullable org.bukkit.Location to,
+                       String result) {
+        plugin.getLogger().info(clre20.coreTP.config.ConsoleText.t("back-debug", "player", player.getName(),
+                "cause", cause, "from", describe(from), "to", to == null ? "-" : describe(to),
+                "result", clre20.coreTP.config.ConsoleText.t("back-debug-result." + result)));
+    }
+
+    private static String describe(org.bukkit.Location l) {
+        return (l.getWorld() == null ? "?" : l.getWorld().getName()) + " "
+                + l.getBlockX() + ", " + l.getBlockY() + ", " + l.getBlockZ();
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
-        if (!plugin.settings().module(Module.BACK).enabled() || !plugin.settings().backRecordDeath) {
+        if (!plugin.settings().module(Module.BACK).enabled()) {
             return;
         }
-        plugin.backs().record(event.getEntity(), event.getEntity().getLocation(), true, true);
+        if (plugin.settings().backRespawnIgnoreMs > 0) {
+            respawnGuard.put(event.getEntity().getUniqueId(), Long.MAX_VALUE);
+        }
+        String result = plugin.settings().backRecordDeath
+                ? plugin.backs().record(event.getEntity(), event.getEntity().getLocation(), true, true)
+                : "death-off";
+        if (plugin.settings().backDebug) {
+            debug(event.getEntity(), "DEATH", event.getEntity().getLocation(), null, result);
+        }
+    }
+
+    /** 重生後再忽略一小段時間，讓重生點插件的轉送不被記錄。 */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerRespawnEvent event) {
+        UUID id = event.getPlayer().getUniqueId();
+        if (respawnGuard.containsKey(id)) {
+            respawnGuard.put(id, System.currentTimeMillis() + plugin.settings().backRespawnIgnoreMs);
+        }
     }
 }

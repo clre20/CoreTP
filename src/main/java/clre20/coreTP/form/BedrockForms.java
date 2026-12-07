@@ -4,6 +4,7 @@ import clre20.coreTP.CoreTP;
 import clre20.coreTP.gui.MenuModel;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.geysermc.cumulus.form.CustomForm;
 import org.geysermc.cumulus.form.SimpleForm;
 import org.geysermc.floodgate.api.FloodgateApi;
 
@@ -56,5 +57,29 @@ public final class BedrockForms {
             });
         });
         FloodgateApi.getInstance().sendForm(id, form.build());
+    }
+
+    /** 單一輸入框的表單；送出後在主執行緒呼叫 onSubmit（關閉表單則什麼都不做）。 */
+    public static void openInput(CoreTP plugin, Player player, String title, String label, String placeholder,
+                                 java.util.function.BiConsumer<Player, String> onSubmit) {
+        UUID id = player.getUniqueId();
+        CustomForm form = CustomForm.builder()
+                .title(title)
+                .input(label, placeholder)
+                .validResultHandler(response -> {
+                    String text = response.asInput(0);
+                    if (text == null || !plugin.isEnabled()) {
+                        return;
+                    }
+                    String value = text.strip();
+                    Bukkit.getScheduler().runTask(plugin, () -> {
+                        Player p = Bukkit.getPlayer(id);
+                        if (p != null) {
+                            onSubmit.accept(p, value);
+                        }
+                    });
+                })
+                .build();
+        FloodgateApi.getInstance().sendForm(id, form);
     }
 }

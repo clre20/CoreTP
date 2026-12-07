@@ -15,6 +15,7 @@ CoreTP 是 [Cback](https://github.com/clre20/CoreTP/releases/tag/v2.0.1) 的後�
 - **家**：
   * 可設定多個家，數量上限用權限節點分級（`coretp.home.limit.<數量>`）
   * 玩家可以在選單裡把每個家設為「公開」或「私人」
+  * 也能直接在選單「我的家」設定新的家：Java 版在聊天室輸入名稱（不會發到聊天室），基岩版跳出輸入框
   * 公開的家會出現在公開清單，擁有者離線時其他玩家也能前往
 - **地標**：由管理員建立，可指定選單圖示；預設只有管理員可以使用
 - **返回**：
@@ -164,6 +165,7 @@ CoreTP is the successor to [Cback](https://github.com/clre20/CoreTP/releases/tag
 - **Homes**:
   * Multiple homes, with the limit set by permission (`coretp.home.limit.<number>`)
   * Each home can be switched between public and private from the menu
+  * New homes can be set from the "My homes" menu: Java players type the name in chat (it is not broadcast), Bedrock players get an input box
   * Public homes are listed for everyone and work while the owner is offline
 - **Warps**: created by admins, with a custom menu icon; admin-only by default
 - **Back**:

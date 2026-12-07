@@ -20,18 +20,19 @@ public final class BackService {
         this.plugin = plugin;
     }
 
-    public void record(Player player, Location location, boolean death, boolean force) {
+    /** 回傳結果代碼（messages.yml 的 console.back-debug-result.*），除錯記錄用。 */
+    public String record(Player player, Location location, boolean death, boolean force) {
         PlayerData data = plugin.data().get(player.getUniqueId());
         Pos pos = Pos.of(location);
         if (data == null || pos == null) {
-            return;
+            return "no-data";
         }
         long now = System.currentTimeMillis();
         List<BackEntry> list = data.back;
         if (!force && !list.isEmpty()) {
             BackEntry last = list.get(0);
             if (now - last.timestamp() < plugin.settings().backSaveCooldownMs) {
-                return; // 太密集，多半是基岩版延遲或防作弊拉回
+                return "cooldown"; // 太密集，多半是基岩版延遲或防作弊拉回
             }
             Pos lp = last.pos();
             if (lp.world().equals(pos.world())) {
@@ -39,7 +40,7 @@ public final class BackService {
                 double dy = lp.y() - pos.y();
                 double dz = lp.z() - pos.z();
                 if (dx * dx + dy * dy + dz * dz < plugin.settings().backMinDistanceSq) {
-                    return;
+                    return "distance";
                 }
             }
         }
@@ -49,6 +50,7 @@ public final class BackService {
             list.remove(list.size() - 1);
         }
         data.dirty = true;
+        return force ? "forced" : "recorded";
     }
 
     public void teleport(Player p, int index) {

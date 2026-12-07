@@ -54,6 +54,7 @@ gui:
     back: RECOVERY_COMPASS
     rtp: ENDER_PEARL
     home-private: RED_BED
+    home-set: NAME_TAG
     home-public: LIME_BED
     warp-default: LODESTONE
     back-teleport: COMPASS

@@ -38,12 +38,15 @@ public final class Settings {
     public final int homeDefaultLimit;
     public final int homeMaxLimit;
     public final int homeNameLength;
+    public final int homeInputSeconds;
     public final int warpNameLength;
     public final int backMaxHistory;
     public final int backExpireDays;
     public final long backSaveCooldownMs;
     public final double backMinDistanceSq;
     public final boolean backRecordDeath;
+    public final long backRespawnIgnoreMs;
+    public final boolean backDebug;
     public final Set<TeleportCause> backCauses;
     public final int rtpMaxAttempts;
     public final int rtpMaxConcurrent;
@@ -82,6 +85,7 @@ public final class Settings {
         homeMaxLimit = clamp(home.getInt("max-limit", 100), 1, 1000);
         homeDefaultLimit = clamp(home.getInt("default-limit", 3), 0, homeMaxLimit);
         homeNameLength = clamp(home.getInt("max-name-length", 16), 1, 32);
+        homeInputSeconds = clamp(home.getInt("input-timeout-seconds", 60), 10, 300);
         warpNameLength = clamp(files.get(Module.WARP).getInt("max-name-length", 16), 1, 32);
 
         YamlConfiguration back = files.get(Module.BACK);
@@ -92,6 +96,8 @@ public final class Settings {
         minDistance = Double.isFinite(minDistance) ? Math.max(0, Math.min(1000, minDistance)) : 3.0;
         backMinDistanceSq = minDistance * minDistance;
         backRecordDeath = back.getBoolean("record-death", true);
+        backRespawnIgnoreMs = clamp(back.getInt("respawn-ignore-seconds", 3), 0, 30) * 1000L;
+        backDebug = back.getBoolean("debug", false);
         EnumSet<TeleportCause> causes = EnumSet.noneOf(TeleportCause.class);
         for (String name : back.getStringList("allowed-causes")) {
             try {

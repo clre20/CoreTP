@@ -41,6 +41,7 @@ public final class CoreTP extends JavaPlugin {
     private TeleportService teleports;
     private TpaManager tpa;
     private HomeService homes;
+    private clre20.coreTP.input.HomeNameInput homeInput;
     private WarpService warps;
     private BackService backs;
     private RtpService rtp;
@@ -90,6 +91,7 @@ public final class CoreTP extends JavaPlugin {
         teleports = new TeleportService(this);
         tpa = new TpaManager(this);
         homes = new HomeService(this);
+        homeInput = new clre20.coreTP.input.HomeNameInput(this);
         warps = new WarpService(this);
         backs = new BackService(this);
         rtp = new RtpService(this);
@@ -98,6 +100,7 @@ public final class CoreTP extends JavaPlugin {
 
         Bukkit.getPluginManager().registerEvents(new PlayerListener(this), this);
         Bukkit.getPluginManager().registerEvents(new MenuListener(this), this);
+        Bukkit.getPluginManager().registerEvents(homeInput, this);
 
         register("coretp", new CoreCommand(this));
         TabExecutor commands = new Commands(this);
@@ -128,6 +131,7 @@ public final class CoreTP extends JavaPlugin {
         MenuListener.closeAll();
         teleports.shutdown();
         tpa.shutdown();
+        homeInput.clear();
         Bukkit.getScheduler().cancelTasks(this);
         data.shutdown(); // 統一存檔並等待寫入完成
     }
@@ -136,6 +140,7 @@ public final class CoreTP extends JavaPlugin {
     public void reload() {
         data.flush();
         teleports.cancelAll();
+        homeInput.clear();
         MenuListener.closeAll();
         messages = new Messages(this);
         settings = new Settings(this);
@@ -174,6 +179,10 @@ public final class CoreTP extends JavaPlugin {
 
     public HomeService homes() {
         return homes;
+    }
+
+    public clre20.coreTP.input.HomeNameInput homeInput() {
+        return homeInput;
     }
 
     public WarpService warps() {

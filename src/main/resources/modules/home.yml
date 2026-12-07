@@ -39,3 +39,5 @@ default-limit: 3
 max-limit: 100
 # 家名稱的最大長度
 max-name-length: 16
+# 從選單設定家時（Java 版在聊天室輸入名稱），等待輸入的秒數（10～300）
+input-timeout-seconds: 60

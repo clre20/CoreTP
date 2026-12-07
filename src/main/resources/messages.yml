@@ -106,6 +106,12 @@ home:
   world-disabled: "&c這個世界不能設定家。"
   state-public: "&a公開"
   state-private: "&c私人"
+  input-prompt: "&e請在聊天室輸入家的名稱（最多 &f{max} &e字，只能用文字、數字、_、-），輸入 &f取消 &e可放棄，&f{seconds} &e秒內有效。"
+  input-cancelled: "&7已取消設定家。"
+  # 輸入這些字會取消（不分大小寫）
+  input-cancel-words:
+    - "取消"
+    - "cancel"
 
 warp:
   set: "&a已建立地標 &f{name}&a。"
@@ -173,6 +179,12 @@ gui:
       - "&7在目前的世界隨機傳送"
   homes:
     title: "&8我的家"
+    set: "&a在這裡設定新的家"
+    set-lore:
+      - "&7把目前位置設成一個新的家"
+      - "&7目前 &f{count} &7/ &f{limit} &7個"
+      - ""
+      - "&e點擊輸入名稱"
     item: "&a{name}"
     item-lore:
       - "&7狀態：{state}"
@@ -268,6 +280,9 @@ form:
   request-tpa: "{player}\n想要傳送到您身邊"
   request-here: "{player}\n想請您傳送到他身邊"
   back-entry: "第 {index} 筆 - {type}&r\n{world} {x}, {y}, {z}（{time}）"
+  home-set-title: "設定新的家"
+  home-set-label: "把目前位置設成新的家。\n名稱最多 {max} 字，只能用文字、數字、_、-"
+  home-set-placeholder: "例如 base"
 
 # 後台訊息
 console:
@@ -283,6 +298,16 @@ console:
   yaml-builtin-unreadable: "無法讀取內建的 {file}"
   player-load-failed: "無法載入玩家資料：{player}"
   backup-count-mismatch: "備份的檔案數量不符（{verified} / {written}）"
+  back-debug: "[返回除錯] {player} 原因 {cause}：{from} → {to}｜{result}"
+  back-debug-result:
+    forced: "已記錄（CoreTP 傳送／死亡，一定記錄）"
+    recorded: "已記錄"
+    cause: "未記錄：原因不在 allowed-causes"
+    respawn: "未記錄：死亡或重生後 respawn-ignore-seconds 內"
+    cooldown: "未記錄：距離上一筆不到 save-cooldown-ms"
+    distance: "未記錄：離上一筆不到 min-distance 格"
+    no-data: "未記錄：玩家資料還沒載入"
+    death-off: "未記錄：record-death 已關閉"
   db-failed: "資料庫操作失敗"
   db-close-timeout: "資料寫入逾時，部分資料可能沒有存檔"
   teleport-error: "傳送過程發生錯誤"

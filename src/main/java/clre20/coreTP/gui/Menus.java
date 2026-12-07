@@ -96,6 +96,10 @@ public final class Menus {
         }
         Messages msg = plugin.messages();
         MenuModel m = model("gui.homes.title").back(this::openMain);
+        if (p.hasPermission("coretp.home.set")) {
+            button(m, "home-set", Material.NAME_TAG, "gui.homes.set", "gui.homes.set-lore", this::askHomeName,
+                    "count", data.homes.size(), "limit", plugin.homes().limit(p));
+        }
         for (Home h : List.copyOf(data.homes.values())) {
             String name = h.name();
             Pos pos = h.pos();
@@ -109,6 +113,23 @@ public final class Menus {
                     pl -> openHomeDetail(pl, name));
         }
         show(p, m);
+    }
+
+    /** 從選單設定家：基岩版用輸入框表單，Java 版改在聊天室輸入。 */
+    private void askHomeName(Player p) {
+        p.closeInventory();
+        if (!allowed(p, Module.HOME, "coretp.home.set")) {
+            return;
+        }
+        if (floodgate && BedrockForms.isBedrock(p.getUniqueId())) {
+            Messages msg = plugin.messages();
+            int max = plugin.settings().homeNameLength;
+            BedrockForms.openInput(plugin, p, msg.plain("form.home-set-title"),
+                    msg.plain("form.home-set-label", "max", max), msg.plain("form.home-set-placeholder"),
+                    (pl, name) -> plugin.homes().set(pl, name));
+        } else {
+            plugin.homeInput().begin(p);
+        }
     }
 
     public void openHomeDetail(Player p, String name) {
